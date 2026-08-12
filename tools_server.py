@@ -94,20 +94,32 @@ def get_order_summary() -> Dict[str, Any]:
     Returns:
         Dictionary with order statistics
     """
-    total_orders = len(MOCK_ORDERS)
-    status_counts = {},
-    total_revenue = 0.0
-
+    # Initialize counters - ensure they are dictionaries, NOT tuples
+    status_counts: Dict[str, int] = {}
+    total_orders: int = len(MOCK_ORDERS)
+    total_revenue: float = 0.0
+    
+    # Process each order
     for order in MOCK_ORDERS.values():
         status = order["status"]
-        status_counts[status] = status_counts.get(status, 0) + 1
+        
+        # Count status occurrences
+        if status in status_counts:
+            status_counts[status] += 1
+        else:
+            status_counts[status] = 1
+        
+        # Accumulate revenue
         total_revenue += order["total"]
-
-    return{
+    
+    # Calculate average
+    average_value = round(total_revenue / total_orders, 2) if total_orders > 0 else 0.0
+    
+    return {
         "total_orders": total_orders,
         "status_counts": status_counts,
         "total_revenue": round(total_revenue, 2),
-        "average_order_value": round(total_revenue / total_orders, 2) if total_orders > 0 else 0
+        "average_order_value": average_value
     }
 
 #Total Registry

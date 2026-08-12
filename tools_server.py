@@ -111,3 +111,47 @@ def get_order_summary() -> Dict[str, Any]:
     }
 
 #Total Registry
+#This is what the agent the agent will agent will use to call tools
+TOOL_REGISTRY = {
+    "get_order_status:" : {
+        "function" : get_order_status,
+        "description": "Get the status an details of a specific order by order ID",
+        "parameters":{
+            "type": "object",
+            "properties": {
+                "order_id":{
+                    "type" : "string",
+                    "description": "The order ID (e.g ORD-001, ORD-002)"
+                }
+            },
+            "required": ["order_id"]
+        }
+    },
+    "get_recent_orders:" : {
+        "function" : get_recent_orders,
+        "description": "Get the most recent orders",
+        "parameters":{
+            "type": "object",
+            "properties": {
+                "limit":{
+                    "type" : "integer",
+                    "description": "Number of recent orders to return (default: 3)",
+                    "default": 3
+                }
+            }
+        }
+    },
+    "get_order_summary:" : {
+        "function" : get_order_summary,
+        "description": "Get a summary of all orders including totals and status counts",
+        "parameters":{
+            "type": "object", 
+            "properties": {
+                "limit":{}
+            }
+        }
+    }
+
+}
+
+#Tool Call Function

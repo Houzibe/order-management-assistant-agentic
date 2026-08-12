@@ -111,7 +111,7 @@ def get_order_summary() -> Dict[str, Any]:
     }
 
 #Total Registry
-#This is what the agent the agent will agent will use to call tools
+#This is what the agent  will use to call tools
 TOOL_REGISTRY = {
     "get_order_status:" : {
         "function" : get_order_status,
@@ -155,3 +155,16 @@ TOOL_REGISTRY = {
 }
 
 #Tool Call Function
+def call_tool(tool_name: str, **kwargs) -> Any:
+    """"
+    Execute a tool by name with the given arguments.
+    """
+    if tool_name not in TOOL_REGISTRY:
+        return {"error": f"Unknown tool: {tool_name}"}
+
+    try:
+        tool_info = TOOL_REGISTRY[tool_name]
+        result = tool_info["function"](**kwargs)
+        return result
+    except Exception as e:
+        return {"error": f"Tool execution failed: {str(e)}"}

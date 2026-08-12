@@ -168,3 +168,15 @@ def call_tool(tool_name: str, **kwargs) -> Any:
         return result
     except Exception as e:
         return {"error": f"Tool execution failed: {str(e)}"}
+
+#For testing
+if __name__ == "__main__":
+    print("Testing tools:")
+    print("\n1. Get Order Status for ORD-001:")
+    print(get_order_status("ORD-001"))
+
+    print("\n2. Get Recent Orders (limit=3):")
+    print(get_recent_orders(3))
+
+    print("\n3. Get Order Summary:")
+    print(get_order_summary())

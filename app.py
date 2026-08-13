@@ -75,3 +75,164 @@ st.markdown("""
     }
 </style>
 """, unsafe_allow_html=True)
+
+#Header
+st.markdown("""
+<div>
+    <h1>🤖 Order Management Agentic AI</h1>
+    <p>Multi-Agent System<p>
+    <span class="status-badge">● Online</span>
+</div>
+""", unsafe_allow_html=True)
+
+#System info
+with st.expander("ℹ️ How the System Works", expanded=False):
+    st.markdown("""
+        ### Architecture Overview
+    
+        Your query goes through a **team of specialized AI agents**:
+        1. **Supervisor Agent** - Routes your query to the right specialist
+        2. **Order Agent** - Handles all order-related queries (status, history, summary)
+        3. **Support Agent** - Handles general support queries
+
+        ### Try These Example Queries
+
+        - *"What is the status of order ORD-001?"*
+        - *"Show me my recent orders"*
+        - *"Tell me about all orders"*
+        - *"Hello, how are you?"*
+    """)
+
+#Check Backend Connection
+@st.cache_resource
+def check_backend():
+    try:
+        response = requests.get("http://localhost:8000/status", timeout=3)
+        if response.status_code == 200:
+            data = response.json()
+            return True, data.get("model", "unknown")
+        return False, None
+    except:
+        return False, None
+
+backend_connected, model_name = check_backend()
+if backend_connected:
+    st.success(f"✅ Connected to backend | Model: {model_name}")
+else:
+    st.error("⚠️ Cannot connect to backend. Please ensure FastAPI is running.")
+
+#Chat Interface
+st.markdown("### 💬 Chat with the Agent System")
+
+#Initialize session state
+if "messages" not in st.session_state:
+    st.session_state.messages = [
+        {
+            "role":"assistant",
+            "content": "👋 Hello! I'm the Agentic AI system.\n\nTry asking me about orders:\n- *'What is "
+            "the status of order ORD-001?'*\n- *'Show me my recent orders'*\n- *'Hello, how are you?'*"
+        }
+    ]
+
+if "thread_id" not in st.session_state:
+    st.session_state.thread_id = "1"
+
+#Display messages
+for message in st.session_state.messages:
+    with st.chat_message(message["role"]):
+        st.markdown(message["content"])
+
+#input
+if prompt := st.chat_input("Type your message here..."):
+    #Add user message
+    st.session_state.messages.append({"role": "user", "content":prompt})
+    
+with st.chat_message("user"):
+    st.markdown(prompt)
+
+#Get response
+with st.chat_message("assistant"):
+    with st.spinner("🤔 Thinking..."):
+        if not backend_connected:
+            reply = "⚠️ Backend is not connected. Please start the FastAPI server with"
+        else:
+            try:
+                response = requests.post(
+                    "http://localhost:8000/chat",
+                    json={
+                        "query": prompt,
+                        "thread_id": st.session_state.thread_id
+                    },
+                    timeout=30
+                )
+
+                if response.status_code == 200:
+                    result = response.json()
+                    reply = result["response"]
+
+                    #Check if response indicates routing
+                    if "order_agent" in str(result).lower():
+                        st.markdown('<span class="agent-badge badge-order">📦 Order Agent</span>', unsafe_allow_html=True)
+                    else:
+                        reply = f"⚠️ Error: {response.status_code} - {response.text}"
+
+            except requests.exceptions.ConnectionError:
+                reply = "⚠️ Cannot connect to backend. Please ensure FastAPI is running on port 8000."
+            except requests.exceptions.Timeout:
+                reply = "⏱️ Request timed out. The agent is thinking too long. Please try again."
+            except Exception as e:
+                reply = f"⚠️ Unexpected error: {str(e)}"
+
+        st.markdown(reply)
+        st.session_state.messages.append({"role": "assistant", "content": reply})
+
+#Quick Actions
+st.markdown("---")
+st.markdown("### 🔥 Quick Actions")
+
+col1, col2, col3, col4 = st.columns(4)
+
+with col1:
+    if st.button("📦 Check ORD-001"):
+        prompt = "What is the status of order ORD-001?"
+        # Simulate input (we need to handle this properly)
+        st.session_state.messages.append({"role": "user", "content": prompt})
+        st.rerun()
+
+with col2:
+    if st.button("📋 Recent Orders"):
+        prompt = "Show me my recent orders"
+        st.session_state.messages.append({"role": "user", "content": prompt})
+        st.rerun()
+
+with col3:
+    if st.button("📊 Order Summary"):
+        prompt = "Tell me about all orders"
+        st.session_state.messages.append({"role": "user", "content": prompt})
+        st.rerun()
+
+with col4:
+    if st.button("👋 Say Hello"):
+        prompt = "Hello, how are you?"
+        st.session_state.messages.append({"role": "user", "content": prompt})
+        st.rerun()
+
+# ============= Clear Chat =============
+
+if st.button("🗑️ Clear Chat History"):
+    st.session_state.messages = [
+        {
+            "role": "assistant",
+            "content": "👋 Chat cleared! How can I help you today?"
+        }
+    ]
+    st.rerun()
+
+# ============= Footer =============
+
+st.markdown("""
+<div class="footer">
+Built  using LangGraph, FastAPI, and Streamlit<br>
+By Houzibe Denis
+</div>
+""", unsafe_allow_html=True)

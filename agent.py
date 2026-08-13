@@ -8,9 +8,9 @@ from dotenv import load_dotenv
 from langchain_ollama import ChatOllama
 from langchain_core.messages import HumanMessage, AIMessage, SystemMessage, ToolMessage
 from langchain_core.tools import tool
-from langgraph.graph import StateGraph, END
-#from langgraph.checkpoint import MemorySaver
-from langgraph.prebuilt import create_react_agent 
+from langgraph.graph import MessagesState, StateGraph, END
+from langgraph.checkpoint.memory import MemorySaver
+from langchain.agents import create_agent
 
 #Import tools
 from tools_server import(
@@ -96,10 +96,10 @@ def tool_get_order_summary() -> str:
 #Agent 1: Order Management Specialist
 order_agent_tools = [tool_get_order_status, tool_get_recent_orders, tool_get_order_summary]
 
-order_agent = create_react_agent(
+order_agent = create_agent(
     llm,
     tools=order_agent_tools,
-    prompt=(
+    system_prompt=(
         "You are an Order Management Specialist for an e-commerce company.\n"
         "Your responsibilities:\n"
         "1. Handle all order-related queries\n"
@@ -115,10 +115,10 @@ order_agent = create_react_agent(
 )
 
 #Agent 2: Customer Support Agent
-support_agent = create_react_agent(
+support_agent = create_agent(
     llm,
     tools=[],
-    prompt=(
+    system_prompt=(
         "You are a General Support Agent for an e-commerce company.\n"
         "Your responsibilities:\n"
         "1. Handle all non-order-related queries\n"
@@ -133,3 +133,109 @@ support_agent = create_react_agent(
 )
 
 #Built Graph with supervisor
+def supervisor_node(state: MessagesState):
+    """
+    Supervisor Agent: Routes user queries to the appropriate specialist.
+    """
+    #Get the last user message
+    last_message = state["messages"][-1]
+    content = last_message.content.lower() if hasattr(last_message, 'content') else ""
+
+    #Defining routing criteria based on keywords
+    order_keywords = [
+        "order", "orders", "ord-", "status", "shipped", "delivered",
+        "pending", "payment", "refund", "tracking", "delivery",
+        "item", "items", "cart", "checkout", "invoice"
+    ]
+    support_keywords = ["help", "support", "question", "issue", "problem", "inquiry", "contact", "customer service"]
+
+    is_order_query = any(keyword in content for keyword in order_keywords)
+    is_support_query = any(keyword in content for keyword in support_keywords)
+
+    #Also check if it's explicitly about orders
+    if is_order_query or "order" in content:
+        #Route to Order Agent
+        return {"next": "order_agent", "message": state["messages"][-1]}
+    else:
+        #Route to Support Agent
+        return {"next": "support_agent", "message": state["messages"][-1]}
+
+#Define the state type
+class State(MessagesState):
+    next: str
+
+#Build the graph
+builder = StateGraph(State)
+
+#Add nodes
+builder.add_node("supervisor", supervisor_node)
+builder.add_node("order_agent", order_agent)
+builder.add_node("support_agent", support_agent)
+
+# Add edges
+builder.add_edge("supervisor", "order_agent")
+builder.add_edge("supervisor", "support_agent")
+builder.add_edge("order_agent", END)
+builder.add_edge("support_agent", END)
+
+# Set entry point
+builder.set_entry_point("supervisor")
+
+# Compile with memory
+memory = MemorySaver()
+graph = builder.compile(checkpointer=memory)
+
+#Run function
+def run_agent(query: str, thread_id: str = "1") -> str:
+    """
+    Run the agent system with a user query.
+    
+    Args:
+        query: The user's query string
+        thread_id: Thread ID for conversation memory (default: "1")
+    
+    Returns:
+        The agent's response as a string
+    """
+    config = {"configurable": {"thread_id": thread_id}}
+    
+    try:
+        result = graph.invoke(
+            {"messages": [HumanMessage(content=query)]},
+            config=config
+        )
+        
+        # Extract the final response
+        for msg in reversed(result["messages"]):
+            if isinstance(msg, AIMessage) and msg.content:
+                return msg.content
+        
+        return "No response from agent."
+    
+    except Exception as e:
+        return f"Error: {str(e)}"
+
+#Test Function
+def test_agent():
+    """Run a series of test queries."""
+    test_queries = [
+        "What is the status of order ORD-001?",
+        "Show me my recent orders",
+        "Tell me about all orders",
+        "Hello, how are you?",
+        "What is order ORD-999?",
+    ]
+    
+    print("\n" + "="*60)
+    print("🧪 TESTING AGENT SYSTEM WITH OLLAMA")
+    print("="*60)
+    
+    for query in test_queries:
+        print(f"\n👤 User: {query}")
+        print(f"🤖 Agent: ", end="")
+        response = run_agent(query)
+        print(response)
+        print("-"*40)
+
+if __name__ == "__main__":
+    test_agent()

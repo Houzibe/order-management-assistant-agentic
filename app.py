@@ -106,15 +106,18 @@ with st.expander("ℹ️ How the System Works", expanded=False):
 #Check Backend Connection
 @st.cache_resource
 def check_backend():
+    print("check backend...")
     try:
-        response = requests.get("http://localhost:8000/status", timeout=3)
+        response = requests.get("http://localhost:8000/status", timeout=100)
+        print("server response 1: ", response)
         if response.status_code == 200:
             data = response.json()
             return True, data.get("model", "unknown")
         return False, None
-    except:
+    except Exception as e:
+        print("Error connecting to backend:", e)  # This will show the actual error
         return False, None
-
+    
 backend_connected, model_name = check_backend()
 if backend_connected:
     st.success(f"✅ Connected to backend | Model: {model_name}")
@@ -124,68 +127,65 @@ else:
 #Chat Interface
 st.markdown("### 💬 Chat with the Agent System")
 
-#Initialize session state
+# Initialize session state
 if "messages" not in st.session_state:
     st.session_state.messages = [
         {
-            "role":"assistant",
-            "content": "👋 Hello! I'm the Agentic AI system.\n\nTry asking me about orders:\n- *'What is "
-            "the status of order ORD-001?'*\n- *'Show me my recent orders'*\n- *'Hello, how are you?'*"
+            "role": "assistant",
+            "content": "👋 Hello! I'm the Agentic AI system.\n\nTry asking me about orders:\n- *'What is the status of order ORD-001?'*\n- *'Show me my recent orders'*\n- *'Hello, how are you?'*"
         }
     ]
 
 if "thread_id" not in st.session_state:
     st.session_state.thread_id = "1"
 
-#Display messages
+# Display messages
 for message in st.session_state.messages:
     with st.chat_message(message["role"]):
         st.markdown(message["content"])
 
-#input
+# Input
 if prompt := st.chat_input("Type your message here..."):
-    #Add user message
-    st.session_state.messages.append({"role": "user", "content":prompt})
+    # Add user message
+    st.session_state.messages.append({"role": "user", "content": prompt})
+    with st.chat_message("user"):
+        st.markdown(prompt)
     
-with st.chat_message("user"):
-    st.markdown(prompt)
-
-#Get response
-with st.chat_message("assistant"):
-    with st.spinner("🤔 Thinking..."):
-        if not backend_connected:
-            reply = "⚠️ Backend is not connected. Please start the FastAPI server with"
-        else:
-            try:
-                response = requests.post(
-                    "http://localhost:8000/chat",
-                    json={
-                        "query": prompt,
-                        "thread_id": st.session_state.thread_id
-                    },
-                    timeout=30
-                )
-
-                if response.status_code == 200:
-                    result = response.json()
-                    reply = result["response"]
-
-                    #Check if response indicates routing
-                    if "order_agent" in str(result).lower():
-                        st.markdown('<span class="agent-badge badge-order">📦 Order Agent</span>', unsafe_allow_html=True)
+    # Get response
+    with st.chat_message("assistant"):
+        with st.spinner("🤔 Thinking..."):
+            # ✅ Initialize reply with a default value
+            reply = "⚠️ An unexpected error occurred. Please try again."
+            
+            if not backend_connected:
+                reply = "⚠️ Backend is not connected. Please ensure FastAPI is running: `python main.py`"
+            else:
+                try:
+                    response = requests.post(
+                        "http://localhost:8000/chat",
+                        json={
+                            "query": prompt,
+                            "thread_id": st.session_state.thread_id
+                        },
+                        timeout=500
+                    )
+                    
+                    if response.status_code == 200:
+                        result = response.json()
+                        reply = result["response"]
                     else:
                         reply = f"⚠️ Error: {response.status_code} - {response.text}"
-
-            except requests.exceptions.ConnectionError:
-                reply = "⚠️ Cannot connect to backend. Please ensure FastAPI is running on port 8000."
-            except requests.exceptions.Timeout:
-                reply = "⏱️ Request timed out. The agent is thinking too long. Please try again."
-            except Exception as e:
-                reply = f"⚠️ Unexpected error: {str(e)}"
-
+                        
+                except requests.exceptions.ConnectionError:
+                    reply = "⚠️ Cannot connect to backend. Please ensure FastAPI is running on port 8000."
+                except requests.exceptions.Timeout:
+                    reply = "⏱️ Request timed out. The agent is thinking too long. Please try again."
+                except Exception as e:
+                    reply = f"⚠️ Unexpected error: {str(e)}"
+        
+        # ✅ reply is always defined at this point
         st.markdown(reply)
         st.session_state.messages.append({"role": "assistant", "content": reply})
-
 #Quick Actions
 st.markdown("---")
 st.markdown("### 🔥 Quick Actions")
